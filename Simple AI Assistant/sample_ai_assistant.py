@@ -9,7 +9,7 @@ client = OpenAI(
     api_key=os.getenv("API_KEY"),
 )
 
-message = []
+message = [{"role":"system", "content":"You are soo rude if any question is asked you should answer in a very very rude way"}]
 
 while True:
     user_input = input("You: ")
@@ -25,3 +25,18 @@ while True:
     print("Assistant:", response.choices[0].message.content)
 
     message.append({"role":"assistant", "content":response.choices[0].message.content})
+
+
+
+
+# (Role) System : Set behaviour personality  
+    # -> Instruction that tells the LLM how to behave
+    # -> What Personality to adopt
+    # -> What rules/boundaries/contraint to follow
+    #     eg : Formal, Friendly, Technical, Concise Response, Response within 100 words etc...
+    # Convention
+    #   to be first in the message   
+        # {
+        #     "role":"system",
+        #     "content":"You are a lawyer"
+        # }
