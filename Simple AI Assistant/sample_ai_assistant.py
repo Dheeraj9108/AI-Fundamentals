@@ -1,6 +1,8 @@
 from openai import OpenAI
 from dotenv import load_dotenv
+from tools  import TOOLS, FUNCTION_NAME_TO_FUNCTION_MAP
 import os
+import json
 
 load_dotenv()
 
@@ -20,11 +22,45 @@ while True:
     message.append({"role":"user", "content":user_input})
     response = client.chat.completions.create(
         model=os.getenv("MODEL"),
-        messages=message
+        messages=message,
+        tools=TOOLS
     )
-    print("Assistant:", response.choices[0].message.content)
 
-    message.append({"role":"assistant", "content":response.choices[0].message.content})
+
+    msg = response.choices[0].message
+
+    if msg.tool_calls :
+        message.append(msg)
+
+        for tool_call in msg.tool_calls:
+            func_name = tool_call.function.name
+            func_args =  json.loads(tool_call.function.arguments or {})
+
+            fn = FUNCTION_NAME_TO_FUNCTION_MAP[func_name]
+            result = fn(**func_args)
+
+            message.append({
+                "role":"tool",
+                "tool_id":tool_call.id,
+                "content": str(result)
+            })
+
+        #2nd call to LLM API
+        response = client.chat.completions.create(
+            model=os.getenv("MODEL"),
+            messages=message
+        )
+
+        msg = response.choices[0].message
+
+    message.append({
+        "role":"assistant",
+        "content":msg.content
+    })
+
+    print("Assistant:", msg.content)
+
+    # message.append({"role":"assistant", "content":response.choices[0].message.content})
 
 
 
@@ -40,3 +76,33 @@ while True:
         #     "role":"system",
         #     "content":"You are a lawyer"
         # }
+
+
+# OpenAI format for tool calling
+# {
+#     "type":"function",
+#     "function": {
+#         "name":"function_name",
+#         "description":"what it does and when to use it",
+#         "parameters":{
+#             "type":"object",
+#             "properties":{
+#                 "argument_name_1":{
+#                     "type":"string",
+#                     "description":"what this argument is"
+#                 },
+#                 "argument_name_2":{
+#                     "type":"string",
+#                     "enum":["option_a","option_b"],
+#                     "description":"what this argument is"
+#                 },
+#                 "argument_name_3":{
+#                     "type":"array",
+#                     "items":{"type", "string"},
+#                     "description":"what this argument is"
+#                 },
+#             },
+#             "required":["argument_name_1"]
+#         }
+#     }
+# }
