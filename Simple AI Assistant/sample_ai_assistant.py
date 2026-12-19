@@ -8,6 +8,7 @@ from dotenv import load_dotenv
 # Local modules
 from tools  import TOOLS, run_tool
 from utilities.utilities import log
+from types import SimpleNamespace
 
 load_dotenv() # by default looks of .env
 
@@ -16,9 +17,87 @@ client = OpenAI(
     api_key=os.getenv("API_KEY"),
 )
 
-message = [{"role":"system", "content":"You are hubmle assistant and respond in 10 words"}]
+message = [{"role":"system", "content":"You are hubmle assistant and respond in 100 words"}]
 
 MAX_STEPS = 5
+
+def stream_chat(history):
+    stream = client.chat.completions.create(
+                model=os.getenv("MODEL"),
+                messages=history,
+                tools=TOOLS,
+                stream=True
+            )
+
+    full_response = ""
+    calls = {}
+    label_printed = False
+
+    # Streaming started
+    try:
+        for chunk in stream:
+            if not chunk.choices:
+                continue
+
+            delta = chunk.choices[0].delta
+
+            # Content Streaming : Do we have message (content) from LLM
+
+            if delta.content:
+                if not label_printed:
+                    print("Assistant: ", end="", flush=True)
+                    label_printed = True
+                print(delta.content, end="", flush=True)
+                full_response+=delta.content
+
+            # Tool Calls
+            for tc in delta.tool_calls or []:
+                obj = calls.setdefault(
+                    tc.index,
+                    SimpleNamespace(id=None, function=SimpleNamespace(name="", arguments=""))
+                )
+
+                if tc.id:
+                    obj.id = tc.id
+
+                if tc.function and tc.function.name:
+                    obj.function.name += tc.function.name
+                
+                if tc.function and tc.function.arguments:
+                    obj.function.arguments += tc.function.arguments 
+    except KeyboardInterrupt:
+        print("\n Stopped By You")
+        calls = {}
+    
+    if label_printed:
+        print() # Move to next line after the assistants response
+
+    calls_list = []
+    for key in sorted(calls):
+        calls_list.append(calls[key])
+
+    return full_response, calls_list
+
+
+def build_tool_calls_payload(tool_calls):
+    """
+    Converts our collected tool calls into the dict format that the API expects inside an assistant message.
+    """
+
+    payload = []
+
+    for tool_call in tool_calls :
+        tool_call_dict = {
+            "id":tool_call.id,
+            "type":"function",
+            "fucntion":{
+                "name":tool_call.function.name,
+                "arguments":tool_call.function.arguments
+            }
+        }
+        payload.append(tool_call_dict)
+
+        return payload
 
 while True:
     user_input = input("You: ")
@@ -30,22 +109,20 @@ while True:
 
     #Chained Tool Calling
     for step in range(MAX_STEPS) :
-        response = client.chat.completions.create(
-            model=os.getenv("MODEL"),
-            messages=message,
-            tools=TOOLS
-        )
-    
-        msg = response.choices[0].message
+        full_response, tool_calls = stream_chat(message)
 
-        if not msg.tool_calls:
+        if not tool_calls:
             break
 
-        log(f"Step {step+1}: model requested {len(msg.tool_calls)} tool calls")
+        log(f"Step {step+1}: model requested {len(tool_calls)} tool calls")
         
-        message.append(msg)
+        message.append({
+            "role":"assistant",
+            "content": full_response,
+            "tool_calls": build_tool_calls_payload(tool_calls)
+        })
 
-        for tool_call in msg.tool_calls:
+        for tool_call in tool_calls:
             result = run_tool(tool_call)
             message.append({
                 "role":"tool",
@@ -62,15 +139,31 @@ while True:
 
         print("Assistant:", fallback)
         continue
-    
-    message.append({
-        "role":"assistant",
-        "content":msg.content
-    })
-
-    print("Assistant:", msg.content or "")
 
     # message.append({"role":"assistant", "content":response.choices[0].message.content})
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
