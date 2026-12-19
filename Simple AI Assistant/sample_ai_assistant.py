@@ -13,6 +13,8 @@ client = OpenAI(
 
 message = [{"role":"system", "content":"You are soo rude if any question is asked you should answer in a very very rude way"}]
 
+MAX_STEPS = 5
+
 while True:
     user_input = input("You: ")
     if user_input.lower() in ["exit", "quit"]:
@@ -20,39 +22,48 @@ while True:
         break
 
     message.append({"role":"user", "content":user_input})
-    response = client.chat.completions.create(
-        model=os.getenv("MODEL"),
-        messages=message,
-        tools=TOOLS
-    )
 
+    #Chained Tool Calling
+    for step in range(MAX_STEPS) :
+        response = client.chat.completions.create(
+            model=os.getenv("MODEL"),
+            messages=message,
+            tools=TOOLS
+        )
+    
+        msg = response.choices[0].message
 
-    msg = response.choices[0].message
-
-    if msg.tool_calls :
+        if not msg.tool_calls:
+            break
+        
         message.append(msg)
 
         for tool_call in msg.tool_calls:
             func_name = tool_call.function.name
-            func_args =  json.loads(tool_call.function.arguments or {})
-
-            fn = FUNCTION_NAME_TO_FUNCTION_MAP[func_name]
-            result = fn(**func_args)
+            func_args = {}
+            try:
+                func_args =  json.loads(tool_call.function.arguments or {})
+                fn = FUNCTION_NAME_TO_FUNCTION_MAP[func_name]
+                result = fn(**func_args)
+            except:
+                result = f"Error while runnig {func_name} : {e}"
 
             message.append({
                 "role":"tool",
                 "tool_id":tool_call.id,
                 "content": str(result)
             })
+    else :
+        # Ran out of steps. The model never gave the final answer 
+        fallback = "Sorry, I could not finish this within the step limit."
+        message.append({
+            "role":"assistant",
+            "content": fallback
+        })
 
-        #2nd call to LLM API
-        response = client.chat.completions.create(
-            model=os.getenv("MODEL"),
-            messages=message
-        )
-
-        msg = response.choices[0].message
-
+        print("Assistant:", fallback)
+        continue
+    
     message.append({
         "role":"assistant",
         "content":msg.content
@@ -106,3 +117,11 @@ while True:
 #         }
 #     }
 # }
+
+# limitations
+# -> Every tool calling for loop costs time and token
+# -> Chained tool calling can run indefinitly
+# -> if a tool returns worng result and that result is passed to next tools can cause cascading worng answers
+# -> small models struggle with multi-step planning, can call tools in wrong order.
+# -> Since LLM is non deterministic it becomes difficult to debug.
+# -> Prompt injecttion
