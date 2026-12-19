@@ -1,17 +1,22 @@
+# standard library imports
+import os
+
+# Third paty imports
 from openai import OpenAI
 from dotenv import load_dotenv
-from tools  import TOOLS, FUNCTION_NAME_TO_FUNCTION_MAP
-import os
-import json
 
-load_dotenv()
+# Local modules
+from tools  import TOOLS, run_tool
+from utilities.utilities import log
+
+load_dotenv() # by default looks of .env
 
 client = OpenAI(
     base_url=os.getenv("BASE_URL"),
     api_key=os.getenv("API_KEY"),
 )
 
-message = [{"role":"system", "content":"You are soo rude if any question is asked you should answer in a very very rude way"}]
+message = [{"role":"system", "content":"You are hubmle assistant and respond in 10 words"}]
 
 MAX_STEPS = 5
 
@@ -35,19 +40,13 @@ while True:
 
         if not msg.tool_calls:
             break
+
+        log(f"Step {step+1}: model requested {len(msg.tool_calls)} tool calls")
         
         message.append(msg)
 
         for tool_call in msg.tool_calls:
-            func_name = tool_call.function.name
-            func_args = {}
-            try:
-                func_args =  json.loads(tool_call.function.arguments or {})
-                fn = FUNCTION_NAME_TO_FUNCTION_MAP[func_name]
-                result = fn(**func_args)
-            except Exception as e:
-                result = f"Error while runnig {func_name} : {e}"
-
+            result = run_tool(tool_call)
             message.append({
                 "role":"tool",
                 "tool_id":tool_call.id,
@@ -69,7 +68,7 @@ while True:
         "content":msg.content
     })
 
-    print("Assistant:", msg.content)
+    print("Assistant:", msg.content or "")
 
     # message.append({"role":"assistant", "content":response.choices[0].message.content})
 
@@ -125,3 +124,16 @@ while True:
 # -> small models struggle with multi-step planning, can call tools in wrong order.
 # -> Since LLM is non deterministic it becomes difficult to debug.
 # -> Prompt injecttion
+
+# Printing Debug logs
+# -> It should be clear and concise
+# -> Short meaningfull
+# -> Different color
+# -> one method which receive the debug log and its only resposibility to print them
+# -> Use a standard logging library
+# -> Put logs where we have chances of failure
+
+# -> log what & how many tools model requested
+# -> log tool name | arguments
+# -> log result from tool
+# -> keep such utilities in a seperate file
