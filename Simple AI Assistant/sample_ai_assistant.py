@@ -45,7 +45,7 @@ while True:
                 func_args =  json.loads(tool_call.function.arguments or {})
                 fn = FUNCTION_NAME_TO_FUNCTION_MAP[func_name]
                 result = fn(**func_args)
-            except:
+            except Exception as e:
                 result = f"Error while runnig {func_name} : {e}"
 
             message.append({
