@@ -82,7 +82,6 @@ def test(user_query, documents, top_k=3):
     for r in results:
         print(f"{r["score"]:.2f} - {r["source"]} - {r["size"]} characters")
 
-
 documents = load_documents()
 documents = add_embeddings(documents)
 
