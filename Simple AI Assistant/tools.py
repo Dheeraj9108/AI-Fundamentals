@@ -1,5 +1,6 @@
 from datetime import datetime
 from utilities.utilities import log
+from rag import search
 import json
 import requests
 
@@ -11,6 +12,24 @@ def get_city_weather(city):
     response = requests.get(url, timeout=10)
     response.raise_for_status() # This will raise HTTP error if something goes wrong
     return response.text 
+
+def search_knowledge_base(query):
+    results = search(query, 2)
+    log(f" Knowledge base Search: {query}")
+
+    blocks = []
+    for r in results:
+        log(f" {r["score"]:.2f} - {r["source"]} #{r["chunk_id"]}")
+
+        sourceFileName = r["source"]
+        chunkId = r["chunk_id"]
+        chunkText = r["text"]
+
+        header = f"[{sourceFileName} #{chunkId}]"
+        block = f"{header}\n{chunkText}"
+        blocks.append(block)
+
+    return "\n\n".join(blocks)
 
 def run_tool(tool_call):
     func_name = tool_call.function.name
@@ -54,12 +73,30 @@ TOOLS = [
                 "required":["city"]
             }
         }
-    }
+    },
+    {
+        "type":"function",
+        "function": {
+            "name":"search_knowledge_base",
+            "description":"Search the Zorvext Technologies company knowledge base: leave medial, HR, hiring, tech, incident reports and travel expense policies. Use it for any question about company policies or documents. Returns the most relevant passages with their source.",
+            "parameters" : {
+                "type":"object",
+                "properties":{
+                    "query":{
+                        "type":"",
+                        "description":"The users question, rewritten as a shor, self-contained search query."
+                    },
+                },
+                "required":["query"]
+            }
+        }
+    },
 ]
 
 FUNCTION_NAME_TO_FUNCTION_MAP = {
     "get_current_time": get_current_time,
     "get_city_weather": get_city_weather,
+    "search_knowledge_base": search_knowledge_base
 }
 
 
