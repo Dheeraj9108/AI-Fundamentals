@@ -59,7 +59,7 @@ def stream_chat(history):
                 full_response+=delta.content
 
             # Tool Calls
-            for tc in delta.tool_calls or []:
+            for tc in (delta.tool_calls or []):
                 obj = calls.setdefault(
                     tc.index,
                     SimpleNamespace(id=None, function=SimpleNamespace(name="", arguments=""))
@@ -98,7 +98,7 @@ def build_tool_calls_payload(tool_calls):
         tool_call_dict = {
             "id":tool_call.id,
             "type":"function",
-            "fucntion":{
+            "function":{
                 "name":tool_call.function.name,
                 "arguments":tool_call.function.arguments
             }
@@ -118,7 +118,6 @@ while True:
     #Chained Tool Calling
     for step in range(MAX_STEPS) :
         full_response, tool_calls = stream_chat(message)
-
         if not tool_calls:
             break
 
@@ -134,7 +133,7 @@ while True:
             result = run_tool(tool_call)
             message.append({
                 "role":"tool",
-                "tool_id":tool_call.id,
+                "tool_call_id":tool_call.id,
                 "content": str(result)
             })
     else :
