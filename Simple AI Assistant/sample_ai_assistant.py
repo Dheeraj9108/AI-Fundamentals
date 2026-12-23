@@ -9,6 +9,7 @@ from dotenv import load_dotenv
 from tools  import TOOLS, run_tool
 from utilities.utilities import log
 from types import SimpleNamespace
+from memory import list_chats, load_chat, save_chat
 
 load_dotenv() # by default looks of .env
 
@@ -17,7 +18,7 @@ client = OpenAI(
     api_key=os.getenv("API_KEY"),
 )
 
-message = [{"role":"system", "content":"You are a helpful, humble assistant for Zorvex Technologies employees. "
+SYSTEM_MESSAGE = {"role":"system", "content":"You are a helpful, humble assistant for Zorvex Technologies employees. "
         "Answer general questions (programming, science, advice) from your own knowledge. "
         "Use get_current_time, get_city_weather and get_user_city only for the current time, the weather, or the user's city. "
         "For ANY question about Zorvex policies, benefits, leave, medical cover, HR, hiring, tech processes, incident reports or travel expenses, "
@@ -25,9 +26,12 @@ message = [{"role":"system", "content":"You are a helpful, humble assistant for 
         "Answer company questions ONLY from the text that search_knowledge_base returns. Do not use outside knowledge for company facts. "
         "After the answer, cite the source like (leave_policy.txt #3). "
         "If the returned text does not contain the answer, say exactly: I could not find this in the knowledge base. "
-        "Keep answers under 100 words."}]
+        "Keep answers under 100 words."}
+
+message = [SYSTEM_MESSAGE]
 
 MAX_STEPS = 5
+chat_file_path = None
 
 def stream_chat(history):
     stream = client.chat.completions.create(
@@ -107,11 +111,73 @@ def build_tool_calls_payload(tool_calls):
 
         return payload
 
+# Before starting the chat, offer user to resume the last message
+existing_chats = list_chats()
+
+if existing_chats:
+    last_chat = existing_chats[0]
+    answer = input(f'Countinue your last chat {last_chat["title"]}? (y/n): ')
+
+    if answer.lower() == "y":
+        data = load_chat(last_chat['path'])
+        if data is not None:
+            message = [SYSTEM_MESSAGE] + data['messages']
+            chat_file_path = last_chat['path']
+            print(f"Resumed {last_chat['title']} with {len(data['messages'])} messages.")
+
+def show_chats(chats):
+    chat_number = 1
+    for chat in chats:
+        print(f"{chat_number}. {chat['title']} (Updated: {chat['updated']}, Messages: {chat['count']})")
+        chat_number += 1
+
 while True:
     user_input = input("You: ")
     if user_input.lower() in ["exit", "quit"]:
         print("Exiting the chat. Goodbye!")
         break
+
+    # User can also give commands like /new, /chats, /resume
+    command = user_input.strip().lower()
+    if command == "/new":
+        message = [SYSTEM_MESSAGE]
+        chat_file_path = None
+        print("Started a new chat. The old one is still saved.")
+        continue
+
+    if command == "/chats":
+        chats = list_chats()
+        if chats:
+            show_chats(chats)
+        else :
+            print("No saved chats found.")
+        continue
+
+    if command == "/resume":
+        chats = list_chats()
+        if not chats:
+            print("No saved chats found.")
+            continue
+
+        show_chats(chats)
+        choice = input("Enter the chat number to resume (Press Enter to cancel): ")
+        choice = choice.strip()
+
+        if not choice:
+            continue
+
+        if not choice.isdigit() or not (1<= int(choice) <= len(chats)):
+            print("Cancelled Invalid Choice.")
+            continue
+        picked_chat = chats[int(choice)-1]
+        data = load_chat(picked_chat["path"])
+        if data is None:
+            print("Choosen chat could not be loaded")
+            continue
+        message = [SYSTEM_MESSAGE] + data["messages"]
+        chat_file_path = picked_chat["path"]
+        print(f"Resumed: {picked_chat["title"]} {len(data["messages"])} messages")
+        continue
 
     message.append({"role":"user", "content":user_input})
 
@@ -145,9 +211,12 @@ while True:
         })
 
         print("Assistant:", fallback)
+        chat_file_path = save_chat(chat_file_path, message[1:])
         continue
 
-    # message.append({"role":"assistant", "content":response.choices[0].message.content})
+    message.append({"role":"assistant", "content":full_response})
+    chat_file_path = save_chat(chat_file_path, message[1:])
+
 
 
 
