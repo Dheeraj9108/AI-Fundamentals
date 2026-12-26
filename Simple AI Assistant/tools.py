@@ -4,8 +4,8 @@ from rag import search
 import json
 import requests
 
-def get_current_time():
-    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+# def get_current_time():
+#     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 def get_city_weather(city):
     url = f"https://wttr.in/{city}?format=3"
@@ -46,17 +46,17 @@ def run_tool(tool_call):
     return result
 
 TOOLS = [
-    {
-        "type":"function",
-        "function": {
-            "name":"get_current_time",
-            "description":"Returns the current date and time as a formatted string",
-            "parameters" : {
-                "type":"object",
-                "properties":{}
-            }
-        }
-    },
+    # {
+    #     "type":"function",
+    #     "function": {
+    #         "name":"get_current_time",
+    #         "description":"Returns the current date and time as a formatted string",
+    #         "parameters" : {
+    #             "type":"object",
+    #             "properties":{}
+    #         }
+    #     }
+    # },
     {
         "type":"function",
         "function": {
@@ -94,11 +94,7 @@ TOOLS = [
 ]
 
 FUNCTION_NAME_TO_FUNCTION_MAP = {
-    "get_current_time": get_current_time,
+    # "get_current_time": get_current_time,
     "get_city_weather": get_city_weather,
     "search_knowledge_base": search_knowledge_base
 }
-
-
-# taskkill /F /IM "ollama.exe"
-# taskkill /F /IM "ollama app.exe"

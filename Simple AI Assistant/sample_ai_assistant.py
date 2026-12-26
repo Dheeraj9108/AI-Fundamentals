@@ -1,15 +1,17 @@
 # standard library imports
 import os
-
+import atexit
 # Third paty imports
 from openai import OpenAI
 from dotenv import load_dotenv
 
 # Local modules
-from tools  import TOOLS, run_tool
+import mcp_client
+from tools  import TOOLS as LOCAL_TOOLS, run_tool as run_local_tool
 from utilities.utilities import log
 from types import SimpleNamespace
 from memory import list_chats, load_chat, save_chat
+
 
 load_dotenv() # by default looks of .env
 
@@ -17,6 +19,11 @@ client = OpenAI(
     base_url=os.getenv("BASE_URL"),
     api_key=os.getenv("API_KEY"),
 )
+
+mcp_client.start() # Start the MCP client and connect to the server
+atexit.register(mcp_client.stop) # Ensure the MCP client is stopped when the program exits
+
+TOOLS = LOCAL_TOOLS + mcp_client.TOOLS
 
 SYSTEM_MESSAGE = {"role":"system", "content":"You are a helpful, humble assistant for Zorvex Technologies employees. "
         "Answer general questions (programming, science, advice) from your own knowledge. "
@@ -130,6 +137,17 @@ def show_chats(chats):
     for chat in chats:
         print(f"{chat_number}. {chat['title']} (Updated: {chat['updated']}, Messages: {chat['count']})")
         chat_number += 1
+
+# Run a tool call using the appropriate method based on the tool's name. If the tool is a local tool, use run_local_tool; otherwise, use mcp_client.run_tool.
+def run_tool(tool_call):
+    """
+    Run a tool call using the appropriate method based on the tool's name.
+    If the tool is a local tool, use run_local_tool; otherwise, use mcp_client.run_tool.
+    """
+    if tool_call.function.name in mcp_client.NAMES:
+        return mcp_client.run_tool(tool_call)
+    else:
+        return run_local_tool(tool_call)
 
 while True:
     user_input = input("You: ")
